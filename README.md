@@ -8,6 +8,11 @@ Aplicación web de un solo archivo (`index.html`) para gestionar una biblioteca 
 - Agrupar, ordenar, seleccionar y editar en lote, papelera, exportar a Excel.
 - Sincronización entre dispositivos con una base de datos propia de Firebase (opcional).
 
+## Archivos
+`index.html` (la app), `manifest.webmanifest` y `sw.js` (instalación como app y modo sin conexión),
+e iconos `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`.
+Todos van en la raíz del repositorio.
+
 ## Publicar con GitHub Pages
 1. Sube `index.html` a la raíz del repositorio.
 2. En *Settings → Pages*, elige *Deploy from a branch*, rama `main`, carpeta `/ (root)`.

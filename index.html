@@ -2,7 +2,16 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Mi biblioteca</title>
+<title>Mi Biblio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#faf6ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1713" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi Biblio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
@@ -73,7 +82,7 @@ a.btn{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>📚 Mi biblioteca <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v25 · estados, estadísticas y deseos</span></h1>
+  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v26 · instalable como app</span></h1>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-family:system-ui,sans-serif;font-size:13px"><button class="btn" id="bBat" style="padding:4px 10px">📚 Añadir varios</button><button class="btn" id="bSel" style="padding:4px 10px">☑️ Seleccionar</button><button class="btn" id="bLn" style="padding:4px 10px">📤 Préstamos</button><button class="btn" id="bSt" style="padding:4px 10px">📈 Estadísticas</button><button class="btn" id="bTr" style="padding:4px 10px">🗑️ Papelera</button><button class="btn" id="bSync" style="padding:4px 10px">☁️ Sincronizar</button><button class="btn" id="bMore" style="padding:4px 10px">⚙️ Más</button><span hidden><button id="exp">⬇️ Exportar</button><button id="imp">⬆️ Importar</button><button id="kIsb">🔑 ISBNdb</button><button id="bEnr">🔄 Completar datos</button><button id="bXls">📊 Excel</button></span><span id="sync" style="color:var(--mut)">Solo en este navegador</span></div>
   <input type="file" id="fImp" accept="application/json,.json" hidden>
   <input type="text" id="q" placeholder="Buscar por título, autor, saga o prestatario…">
@@ -681,6 +690,7 @@ $('#bSync').onclick=()=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 setInterval(sync,60000);
 if(getCfg())sync();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
