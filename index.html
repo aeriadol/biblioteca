@@ -82,7 +82,7 @@ a.btn{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v29 · sincronización más robusta</span></h1>
+  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v30 · diagnóstico de sincronización</span></h1>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-family:system-ui,sans-serif;font-size:13px"><button class="btn" id="bBat" style="padding:4px 10px">📚 Añadir varios</button><button class="btn" id="bSel" style="padding:4px 10px">☑️ Seleccionar</button><button class="btn" id="bLn" style="padding:4px 10px">📤 Préstamos</button><button class="btn" id="bSt" style="padding:4px 10px">📈 Estadísticas</button><button class="btn" id="bTr" style="padding:4px 10px">🗑️ Papelera</button><button class="btn" id="bSync" style="padding:4px 10px">☁️ Sincronizar</button><button class="btn" id="bMore" style="padding:4px 10px">⚙️ Más</button><span hidden><button id="exp">⬇️ Exportar</button><button id="imp">⬆️ Importar</button><button id="kIsb">🔑 ISBNdb</button><button id="bEnr">🔄 Completar datos</button><button id="bXls">📊 Excel</button></span><span id="sync" style="color:var(--mut)">Solo en este navegador</span></div>
   <input type="file" id="fImp" accept="application/json,.json" hidden>
   <input type="text" id="q" placeholder="Buscar por título, autor, saga o prestatario…">
@@ -668,6 +668,7 @@ function fbClean(v){
   if(Array.isArray(v))return v.map(fbClean);
   if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(k=>{if(k&&!BADK.test(k)&&v[k]!==undefined)o[k]=fbClean(v[k])});return o}
   return v}
+let syncReport='';
 async function sync(force){
   const c=getCfg();if(!c)return;if(syncing){if(force===true)syncSoon();return}
   syncing=true;
@@ -703,10 +704,12 @@ async function sync(force){
     if(Object.keys(ib).length){await fj(base+'/_idx.json',{method:'PATCH',body:JSON.stringify(ib)});newRev=Date.now();await fj(base+'/_rev.json',{method:'PUT',body:String(newRev)})}
     if(changed){saveLocal();render()}
     lsSet('syncRev:'+k,newRev);
-    if(failed.length){setSync('⚠️ '+failed.length+' libro(s) sin subir. Ej.: '+failed[0].slice(0,110));return}
-    lsSet('syncMax:'+k,lmax());
+    if(failed.length){syncReport='Libros que no se han podido subir ('+failed.length+'):\n\n'+failed.join('\n');setSync('⚠️ '+failed.length+' libro(s) sin subir (toca aquí para ver cuáles)');return}
+    syncReport='';lsSet('syncMax:'+k,lmax());
     setSync('☁️ Sincronizado '+hora());
-  }catch(e){setSync('⚠️ Sin sincronizar: '+e.message)}finally{syncing=false}}
+  }catch(e){syncReport='Error de sincronización:\n\n'+e.message;setSync('⚠️ Sin sincronizar: '+e.message.slice(0,140)+' (toca aquí para ver el detalle)')}finally{syncing=false}}
+$('#sync').style.cssText+=';cursor:pointer;text-decoration:underline dotted';
+$('#sync').onclick=()=>alert((syncReport||'Sin incidencias de sincronización.')+'\n\nVersión de la app: '+(document.querySelector('h1 span:last-child')||{}).textContent);
 
 $('#bSync').onclick=()=>{
   const c=getCfg()||{url:'',code:''};
