@@ -1,7 +1,7 @@
 // Mi Biblio · funcionamiento sin conexión
 // Estrategia: la página se pide primero a internet (así las actualizaciones llegan al instante)
 // y, si no hay conexión o tarda, se usa la copia guardada.
-const CACHE = 'mibiblio-v27';
+const CACHE = 'mibiblio-v28';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 // Librerías externas con versión fija que conviene tener guardadas (escáner de códigos de barras y Excel)
 const LIBS = /cdn\.jsdelivr\.net\/npm\/@zxing\/library@|cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//;

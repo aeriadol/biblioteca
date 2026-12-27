@@ -82,7 +82,7 @@ a.btn{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v27 · sincronización económica</span></h1>
+  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v28 · sincronización económica</span></h1>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-family:system-ui,sans-serif;font-size:13px"><button class="btn" id="bBat" style="padding:4px 10px">📚 Añadir varios</button><button class="btn" id="bSel" style="padding:4px 10px">☑️ Seleccionar</button><button class="btn" id="bLn" style="padding:4px 10px">📤 Préstamos</button><button class="btn" id="bSt" style="padding:4px 10px">📈 Estadísticas</button><button class="btn" id="bTr" style="padding:4px 10px">🗑️ Papelera</button><button class="btn" id="bSync" style="padding:4px 10px">☁️ Sincronizar</button><button class="btn" id="bMore" style="padding:4px 10px">⚙️ Más</button><span hidden><button id="exp">⬇️ Exportar</button><button id="imp">⬆️ Importar</button><button id="kIsb">🔑 ISBNdb</button><button id="bEnr">🔄 Completar datos</button><button id="bXls">📊 Excel</button></span><span id="sync" style="color:var(--mut)">Solo en este navegador</span></div>
   <input type="file" id="fImp" accept="application/json,.json" hidden>
   <input type="text" id="q" placeholder="Buscar por título, autor, saga o prestatario…">
@@ -655,7 +655,10 @@ let syncing=false,tmr=null;
 function syncSoon(){clearTimeout(tmr);tmr=setTimeout(()=>sync(true),1500)}
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const lmax=()=>Math.max(0,...Object.values(books).map(b=>b.updatedAt||1));
-async function fj(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(r.status===401||r.status===403?'permiso denegado (revisa las reglas)':'error '+r.status);return r.json()}
+async function fj(u,o){const r=await fetch(u,o);
+  if(!r.ok){let t='';try{t=(await r.text()).replace(/\s+/g,' ').slice(0,120)}catch(e){}
+    throw new Error((r.status===401||r.status===403?'permiso denegado (revisa las reglas)':'error '+r.status)+(t?' · '+t:''))}
+  return r.json()}
 // Sincronización económica: se consulta un número diminuto (_rev) y solo si ha cambiado algo se descargan
 // el índice (_idx: id → fecha de cambio) y los libros que han cambiado. Nunca se baja toda la biblioteca en cada consulta.
 async function sync(force){
