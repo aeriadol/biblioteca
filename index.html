@@ -82,7 +82,7 @@ a.btn{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v26 · instalable como app</span></h1>
+  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v27 · sincronización económica</span></h1>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-family:system-ui,sans-serif;font-size:13px"><button class="btn" id="bBat" style="padding:4px 10px">📚 Añadir varios</button><button class="btn" id="bSel" style="padding:4px 10px">☑️ Seleccionar</button><button class="btn" id="bLn" style="padding:4px 10px">📤 Préstamos</button><button class="btn" id="bSt" style="padding:4px 10px">📈 Estadísticas</button><button class="btn" id="bTr" style="padding:4px 10px">🗑️ Papelera</button><button class="btn" id="bSync" style="padding:4px 10px">☁️ Sincronizar</button><button class="btn" id="bMore" style="padding:4px 10px">⚙️ Más</button><span hidden><button id="exp">⬇️ Exportar</button><button id="imp">⬆️ Importar</button><button id="kIsb">🔑 ISBNdb</button><button id="bEnr">🔄 Completar datos</button><button id="bXls">📊 Excel</button></span><span id="sync" style="color:var(--mut)">Solo en este navegador</span></div>
   <input type="file" id="fImp" accept="application/json,.json" hidden>
   <input type="text" id="q" placeholder="Buscar por título, autor, saga o prestatario…">
@@ -579,7 +579,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     if(j.sync&&j.sync.url&&j.sync.code){const c=getCfg();
       if((!c||c.url!==j.sync.url||c.code!==j.sync.code)&&confirm(m+'\n\nEl archivo incluye la configuración de sincronización. ¿Activarla en este dispositivo?')){
         try{localStorage.setItem('syncCfg',JSON.stringify({url:j.sync.url,code:j.sync.code}))}catch(x){}
-        sync();m=null}}
+        sync(true);m=null}}
     if(m)alert(m)}catch(err){alert('Archivo no válido.')}};
 loadLocal();autoPurge();Object.values(books).forEach(b=>{if(!b.updatedAt)b.updatedAt=1});render();
 // ---------- añadir varios seguidos ----------
@@ -652,20 +652,40 @@ $('#bBat').onclick=()=>{
 function getCfg(){try{return JSON.parse(localStorage.getItem('syncCfg')||'null')}catch(e){return null}}
 function setSync(t){const e=$('#sync');if(e)e.textContent=t}
 let syncing=false,tmr=null;
-function syncSoon(){clearTimeout(tmr);tmr=setTimeout(sync,1500)}
-async function sync(){
-  const c=getCfg();if(!c)return;if(syncing){syncSoon();return}syncing=true;setSync('⏳ Sincronizando…');
+function syncSoon(){clearTimeout(tmr);tmr=setTimeout(()=>sync(true),1500)}
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const lmax=()=>Math.max(0,...Object.values(books).map(b=>b.updatedAt||1));
+async function fj(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(r.status===401||r.status===403?'permiso denegado (revisa las reglas)':'error '+r.status);return r.json()}
+// Sincronización económica: se consulta un número diminuto (_rev) y solo si ha cambiado algo se descargan
+// el índice (_idx: id → fecha de cambio) y los libros que han cambiado. Nunca se baja toda la biblioteca en cada consulta.
+async function sync(force){
+  const c=getCfg();if(!c)return;if(syncing){if(force===true)syncSoon();return}
+  syncing=true;
   try{
-    const base=c.url.replace(/\/+$/,'')+'/library/'+encodeURIComponent(c.code);
-    const r=await fetch(base+'.json');if(!r.ok)throw new Error(r.status===401||r.status===403?'permiso denegado (revisa las reglas)':'error '+r.status);
-    const remote=(await r.json())||{},push={};let changed=false;
-    new Set([...Object.keys(remote),...Object.keys(books)]).forEach(id=>{
-      const l=books[id],m=remote[id],lt=l?(l.updatedAt||1):0,mt=m?(m.updatedAt||1):0;
-      if(l&&lt>mt)push[id]=l;else if(m&&mt>lt){books[id]=m;changed=true}});
-    if(Object.keys(push).length){const w=await fetch(base+'.json',{method:'PATCH',body:JSON.stringify(push)});if(!w.ok)throw new Error('no se pudo guardar ('+w.status+')')}
+    const base=c.url.replace(/\/+$/,'')+'/library/'+encodeURIComponent(c.code),k=c.code;
+    const hora=()=>new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    const rev=await fj(base+'/_rev.json');
+    const seen=+lsGet('syncRev:'+k)||0,dirty=lmax()>(+lsGet('syncMax:'+k)||0);
+    if(force!==true&&!dirty&&rev&&+rev===seen){setSync('☁️ Sincronizado '+hora());return}
+    setSync('⏳ Sincronizando…');
+    let idx=await fj(base+'/_idx.json'),remote=null,migrating=false,changed=false,newRev=+rev||0;
+    const clean=o=>{const r={};Object.keys(o||{}).forEach(id=>{if(id[0]!=='_')r[id]=o[id]});return r};
+    if(!idx){migrating=true;remote=clean(await fj(base+'.json'));idx={};Object.keys(remote).forEach(id=>{idx[id]=remote[id].updatedAt||1})}
+    const lt=id=>books[id]?(books[id].updatedAt||1):0;
+    const toFetch=Object.keys(idx).filter(id=>(idx[id]||0)>lt(id));
+    if(toFetch.length){
+      if(!remote){if(toFetch.length>25)remote=clean(await fj(base+'.json'));
+        else{remote={};await Promise.all(toFetch.map(async id=>{const m=await fj(base+'/'+encodeURIComponent(id)+'.json');if(m)remote[id]=m}))}}
+      toFetch.forEach(id=>{const m=remote[id];if(m&&(m.updatedAt||1)>lt(id)){books[id]=m;changed=true}})}
+    const toPush=Object.keys(books).filter(id=>lt(id)>(idx[id]||0)),body={};
+    toPush.forEach(id=>{body[id]=books[id];body['_idx/'+id]=lt(id)});
+    if(migrating)Object.keys(idx).forEach(id=>{if(!(id in body))body['_idx/'+id]=idx[id]});
+    if(Object.keys(body).length){newRev=Date.now();body._rev=newRev;await fj(base+'.json',{method:'PATCH',body:JSON.stringify(body)})}
     if(changed){saveLocal();render()}
-    setSync('☁️ Sincronizado '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}))
+    lsSet('syncRev:'+k,newRev);lsSet('syncMax:'+k,lmax());
+    setSync('☁️ Sincronizado '+hora());
   }catch(e){setSync('⚠️ Sin sincronizar: '+e.message)}finally{syncing=false}}
+
 $('#bSync').onclick=()=>{
   const c=getCfg()||{url:'',code:''};
   $('#sheet').innerHTML=`<h1>☁️ Sincronización</h1>
@@ -686,9 +706,9 @@ $('#bSync').onclick=()=>{
   $('#sOk').onclick=()=>{const url=$('#sU').value.trim(),code=$('#sC').value.trim();
     if(!/^https:\/\/.+/.test(url)||code.length<12){$('#msg').textContent='Pon la URL completa y un código de al menos 12 caracteres (usa «Generar»).';return}
     try{localStorage.setItem('syncCfg',JSON.stringify({url,code}))}catch(e){}
-    $('#ov').classList.remove('on');sync()}};
+    $('#ov').classList.remove('on');sync(true)}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-setInterval(sync,60000);
+setInterval(()=>{if(!document.hidden)sync()},60000);
 if(getCfg())sync();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
