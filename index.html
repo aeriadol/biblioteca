@@ -82,7 +82,7 @@ a.btn{color:var(--ink)}
 </head>
 <body>
 <header>
-  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v28 · sincronización económica</span></h1>
+  <h1>📚 Mi Biblio <span id="cnt" style="font-size:14px;color:var(--mut)"></span> <span style="font-size:11px;color:var(--mut);font-family:system-ui,sans-serif">v29 · sincronización más robusta</span></h1>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-family:system-ui,sans-serif;font-size:13px"><button class="btn" id="bBat" style="padding:4px 10px">📚 Añadir varios</button><button class="btn" id="bSel" style="padding:4px 10px">☑️ Seleccionar</button><button class="btn" id="bLn" style="padding:4px 10px">📤 Préstamos</button><button class="btn" id="bSt" style="padding:4px 10px">📈 Estadísticas</button><button class="btn" id="bTr" style="padding:4px 10px">🗑️ Papelera</button><button class="btn" id="bSync" style="padding:4px 10px">☁️ Sincronizar</button><button class="btn" id="bMore" style="padding:4px 10px">⚙️ Más</button><span hidden><button id="exp">⬇️ Exportar</button><button id="imp">⬆️ Importar</button><button id="kIsb">🔑 ISBNdb</button><button id="bEnr">🔄 Completar datos</button><button id="bXls">📊 Excel</button></span><span id="sync" style="color:var(--mut)">Solo en este navegador</span></div>
   <input type="file" id="fImp" accept="application/json,.json" hidden>
   <input type="text" id="q" placeholder="Buscar por título, autor, saga o prestatario…">
@@ -661,6 +661,13 @@ async function fj(u,o){const r=await fetch(u,o);
   return r.json()}
 // Sincronización económica: se consulta un número diminuto (_rev) y solo si ha cambiado algo se descargan
 // el índice (_idx: id → fecha de cambio) y los libros que han cambiado. Nunca se baja toda la biblioteca en cada consulta.
+const BADK=/[.$#\[\]\/\u0000-\u001f\u007f]/;
+// Limpia un libro antes de enviarlo: quita claves no permitidas por Firebase y caracteres Unicode rotos
+function fbClean(v){
+  if(typeof v==='string')return v.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g,m=>m.length===2?m:'');
+  if(Array.isArray(v))return v.map(fbClean);
+  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(k=>{if(k&&!BADK.test(k)&&v[k]!==undefined)o[k]=fbClean(v[k])});return o}
+  return v}
 async function sync(force){
   const c=getCfg();if(!c)return;if(syncing){if(force===true)syncSoon();return}
   syncing=true;
@@ -680,12 +687,24 @@ async function sync(force){
       if(!remote){if(toFetch.length>25)remote=clean(await fj(base+'.json'));
         else{remote={};await Promise.all(toFetch.map(async id=>{const m=await fj(base+'/'+encodeURIComponent(id)+'.json');if(m)remote[id]=m}))}}
       toFetch.forEach(id=>{const m=remote[id];if(m&&(m.updatedAt||1)>lt(id)){books[id]=m;changed=true}})}
-    const toPush=Object.keys(books).filter(id=>lt(id)>(idx[id]||0)),body={};
-    toPush.forEach(id=>{body[id]=books[id];body['_idx/'+id]=lt(id)});
-    if(migrating)Object.keys(idx).forEach(id=>{if(!(id in body))body['_idx/'+id]=idx[id]});
-    if(Object.keys(body).length){newRev=Date.now();body._rev=newRev;await fj(base+'.json',{method:'PATCH',body:JSON.stringify(body)})}
+    // ---- subida: peticiones sencillas (sin rutas dentro de las claves) ----
+    const toPush=Object.keys(books).filter(id=>lt(id)>(idx[id]||0)),okIds=[],failed=[];
+    if(toPush.length){
+      const valid=toPush.filter(id=>{if(BADK.test(id)||!id){failed.push((books[id].title||id)+': identificador no válido');return false}return true});
+      try{const b={};valid.forEach(id=>{b[id]=fbClean(books[id])});if(valid.length)await fj(base+'.json',{method:'PATCH',body:JSON.stringify(b)});okIds.push(...valid)}
+      catch(e){ // si falla en bloque, se prueba libro a libro para localizar cuál da problemas
+        let firstErr=e,streak=0;
+        for(const id of valid){
+          try{await fj(base+'/'+encodeURIComponent(id)+'.json',{method:'PUT',body:JSON.stringify(fbClean(books[id]))});okIds.push(id);streak=0}
+          catch(e2){failed.push((books[id].title||id)+': '+e2.message);streak++;if(streak>=3&&!okIds.length)throw firstErr}}}
+    }
+    const ib={};okIds.forEach(id=>{ib[id]=lt(id)});
+    if(migrating)Object.keys(idx).forEach(id=>{if(!(id in ib)&&!toPush.includes(id))ib[id]=idx[id]});
+    if(Object.keys(ib).length){await fj(base+'/_idx.json',{method:'PATCH',body:JSON.stringify(ib)});newRev=Date.now();await fj(base+'/_rev.json',{method:'PUT',body:String(newRev)})}
     if(changed){saveLocal();render()}
-    lsSet('syncRev:'+k,newRev);lsSet('syncMax:'+k,lmax());
+    lsSet('syncRev:'+k,newRev);
+    if(failed.length){setSync('⚠️ '+failed.length+' libro(s) sin subir. Ej.: '+failed[0].slice(0,110));return}
+    lsSet('syncMax:'+k,lmax());
     setSync('☁️ Sincronizado '+hora());
   }catch(e){setSync('⚠️ Sin sincronizar: '+e.message)}finally{syncing=false}}
 
